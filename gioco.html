@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  body { font-family: -apple-system, sans-serif; background-color: #f2f2f7; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+  h1 { color: #1c1c1e; }
+  button { background-color: #007aff; color: white; border: none; padding: 20px 40px; font-size: 24px; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); touch-action: manipulation; transition: 0.1s; }
+  button:active { background-color: #005bb5; transform: scale(0.95); }
+</style>
+</head>
+<body>
+  <h1>Tap Game!</h1>
+  <p style="font-size: 20px;">Punteggio: <b id="score">0</b></p>
+  <button onclick="document.getElementById('score').innerText = ++score;">Tocca qui!</button>
+  <script>let score = 0;</script>
+</body>
+</html>
