@@ -1,18 +1,278 @@
 <!DOCTYPE html>
-<html>
+<html lang="it">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<style>
-  body { font-family: -apple-system, sans-serif; background-color: #f2f2f7; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-  h1 { color: #1c1c1e; }
-  button { background-color: #007aff; color: white; border: none; padding: 20px 40px; font-size: 24px; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); touch-action: manipulation; transition: 0.1s; }
-  button:active { background-color: #005bb5; transform: scale(0.95); }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gioco di Biliardo JavaScript</title>
+    <style>
+        body {
+            background-color: #222;
+            color: white;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        canvas {
+            background-color: #106b21; /* Verde panno da biliardo */
+            border: 15px solid #5c3a21; /* Bordo in legno */
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8), inset 0 0 20px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+        h1 {
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+        p {
+            margin-top: 10px;
+            color: #aaa;
+        }
+    </style>
 </head>
 <body>
-  <h1>Tap Game!</h1>
-  <p style="font-size: 20px;">Punteggio: <b id="score">0</b></p>
-  <button onclick="document.getElementById('score').innerText = ++score;">Tocca qui!</button>
-  <script>let score = 0;</script>
+
+    <h1>Biliardo in JS</h1>
+    <canvas id="poolTable" width="800" height="400"></canvas>
+    <p>Trascina il mouse dalla pallina bianca per mirare e tirare.</p>
+
+<script>
+    const canvas = document.getElementById('poolTable');
+    const ctx = canvas.getContext('2d');
+
+    const FRICTION = 0.985;
+    const BALL_RADIUS = 12;
+    const POCKET_RADIUS = 20;
+
+    let balls = [];
+    let isDragging = false;
+    let mouseX = 0;
+    let mouseY = 0;
+
+    // Posizioni delle buche
+    const pockets = [
+        { x: 0, y: 0 },
+        { x: canvas.width / 2, y: 0 },
+        { x: canvas.width, y: 0 },
+        { x: 0, y: canvas.height },
+        { x: canvas.width / 2, y: canvas.height },
+        { x: canvas.width, y: canvas.height }
+    ];
+
+    class Ball {
+        constructor(x, y, color, isCue = false) {
+            this.x = x;
+            this.y = y;
+            this.vx = 0;
+            this.vy = 0;
+            this.color = color;
+            this.isCue = isCue;
+            this.active = true;
+            this.mass = 1;
+        }
+
+        draw() {
+            if (!this.active) return;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, BALL_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            ctx.closePath();
+
+            // Riflesso per dare un tocco 3D
+            ctx.beginPath();
+            ctx.arc(this.x - 3, this.y - 3, BALL_RADIUS / 3, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        update() {
+            if (!this.active) return;
+
+            // Applica la velocità
+            this.x += this.vx;
+            this.y += this.vy;
+
+            // Applica l'attrito
+            this.vx *= FRICTION;
+            this.vy *= FRICTION;
+
+            // Ferma la pallina se è troppo lenta
+            if (Math.abs(this.vx) < 0.05) this.vx = 0;
+            if (Math.abs(this.vy) < 0.05) this.vy = 0;
+
+            // Rimbalzo sulle sponde
+            if (this.x - BALL_RADIUS < 0) { this.x = BALL_RADIUS; this.vx *= -1; }
+            if (this.x + BALL_RADIUS > canvas.width) { this.x = canvas.width - BALL_RADIUS; this.vx *= -1; }
+            if (this.y - BALL_RADIUS < 0) { this.y = BALL_RADIUS; this.vy *= -1; }
+            if (this.y + BALL_RADIUS > canvas.height) { this.y = canvas.height - BALL_RADIUS; this.vy *= -1; }
+
+            // Controllo buche
+            for (let p of pockets) {
+                let dx = this.x - p.x;
+                let dy = this.y - p.y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < POCKET_RADIUS) {
+                    if (this.isCue) {
+                        // Resetta la bianca se finisce in buca
+                        this.vx = 0; this.vy = 0;
+                        this.x = canvas.width / 4;
+                        this.y = canvas.height / 2;
+                    } else {
+                        this.active = false; // Rimuovi le altre palline
+                    }
+                }
+            }
+        }
+    }
+
+    function initBalls() {
+        balls = [];
+        // Pallina bianca (battente)
+        balls.push(new Ball(canvas.width / 4, canvas.height / 2, "white", true));
+
+        // Triangolo di palline rosse
+        const startX = canvas.width * 0.7;
+        const startY = canvas.height / 2;
+        let rows = 5;
+        
+        for (let i = 0; i < rows; i++) {
+            for (let j = 0; j <= i; j++) {
+                let bx = startX + i * (BALL_RADIUS * 2 * 0.866); // 0.866 è sqrt(3)/2
+                let by = startY - i * BALL_RADIUS + j * (BALL_RADIUS * 2);
+                // Aggiungiamo un colore nero casuale per la palla 8 al centro del triangolo
+                let color = (i === 2 && j === 1) ? "black" : "#d10000";
+                balls.push(new Ball(bx, by, color));
+            }
+        }
+    }
+
+    function resolveCollision(ball1, ball2) {
+        let dx = ball2.x - ball1.x;
+        let dy = ball2.y - ball1.y;
+        let distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance < BALL_RADIUS * 2) {
+            // Evita che le palline si incastrino
+            let overlap = (BALL_RADIUS * 2 - distance) / 2;
+            let nx = dx / distance;
+            let ny = dy / distance;
+            
+            ball1.x -= nx * overlap;
+            ball1.y -= ny * overlap;
+            ball2.x += nx * overlap;
+            ball2.y += ny * overlap;
+
+            // Calcolo velocità post-collisione
+            let kx = ball1.vx - ball2.vx;
+            let ky = ball1.vy - ball2.vy;
+            let p = 2.0 * (nx * kx + ny * ky) / (ball1.mass + ball2.mass);
+
+            ball1.vx -= p * ball2.mass * nx;
+            ball1.vy -= p * ball2.mass * ny;
+            ball2.vx += p * ball1.mass * nx;
+            ball2.vy += p * ball1.mass * ny;
+        }
+    }
+
+    function drawPockets() {
+        ctx.fillStyle = "#111"; // Nero buca
+        for (let p of pockets) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.closePath();
+        }
+    }
+
+    function drawAimLine() {
+        let cueBall = balls[0];
+        if (isDragging && cueBall.vx === 0 && cueBall.vy === 0) {
+            ctx.beginPath();
+            ctx.moveTo(cueBall.x, cueBall.y);
+            // La linea mostra la direzione del tiro (inversa rispetto al trascinamento)
+            let drawX = cueBall.x - (mouseX - cueBall.x);
+            let drawY = cueBall.y - (mouseY - cueBall.y);
+            ctx.lineTo(drawX, drawY);
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]); // Reset
+        }
+    }
+
+    function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        drawPockets();
+
+        // Fisica e aggiornamento
+        for (let i = 0; i < balls.length; i++) {
+            if (!balls[i].active) continue;
+            balls[i].update();
+            for (let j = i + 1; j < balls.length; j++) {
+                if (balls[j].active) {
+                    resolveCollision(balls[i], balls[j]);
+                }
+            }
+        }
+
+        drawAimLine();
+
+        // Disegno
+        for (let b of balls) {
+            b.draw();
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    // Controlli Mouse
+    canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mouseX = e.clientX - rect.left;
+        mouseY = e.clientY - rect.top;
+        
+        // Permette di tirare solo se la bianca è ferma
+        if (balls[0].vx === 0 && balls[0].vy === 0) {
+            isDragging = true;
+        }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+        if (isDragging) {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        }
+    });
+
+    canvas.addEventListener('mouseup', (e) => {
+        if (isDragging) {
+            isDragging = false;
+            let cueBall = balls[0];
+            let dx = cueBall.x - mouseX;
+            let dy = cueBall.y - mouseY;
+            
+            // Moltiplicatore potenza (regolabile)
+            let power = 0.1; 
+            
+            // Limite di potenza massima
+            cueBall.vx = Math.max(Math.min(dx * power, 20), -20);
+            cueBall.vy = Math.max(Math.min(dy * power, 20), -20);
+        }
+    });
+
+    // Avvio gioco
+    initBalls();
+    loop();
+
+</script>
 </body>
 </html>
